@@ -140,7 +140,7 @@
       "events": [
         "unknown"
       ],
-      "speechIncludes": "처럼 말해 봐"
+      "speechIncludes": "처럼"
     }
   },
   {
@@ -453,7 +453,7 @@
       "병사 좀 어떻게 해 봐"
     ],
     "expect": {
-      "speechIncludes": "병사 얘기야"
+      "speechIncludes": "병사 얘기"
     }
   },
   {

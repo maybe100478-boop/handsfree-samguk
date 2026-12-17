@@ -1,7 +1,7 @@
 // 명령 실행: apply(상태, 명령) → { state: 새 상태, events: [사건] }. 원래 상태는 건드리지 않는다.
 // 한 달에 명령 하나: 출진·모병·내정을 하면 한 달이 지난다. 묻고 답하기·포로 처리·변보 막기·조회는 달이 안 지난다.
-import { bestTactic, deathChance, fight, recruitChance, strength, woundChance } from "./combat.js";
-import { BAL, MAP, activeGenerals, clone, enemyCastles, frontier, myCastles, roadsOf, statOf } from "./state.js";
+import { basePower, bestTactic, deathChance, fight, recruitChance, strength, woundChance } from "./combat.js";
+import { BAL, MAP, activeGenerals, clone, enemyCastles, frontier, levelOf, myCastles, roadsOf, statOf } from "./state.js";
 
 /** 상태 안의 seed 로 돌리는 난수 (같은 상태 + 같은 명령 → 같은 결과) */
 function rng(s) {
@@ -58,7 +58,7 @@ export function apply(state, cmd) {
     case "repeat": ev.push({ type: "repeat" }); break;
     case "quit": ev.push({ type: "saved" }); break;
     case "wait": case "empty": break;
-    default: ev.push({ type: "unknown", guess: cmd.guess ?? null, example: cmd.example ?? null });
+    default: ev.push({ type: "unknown", guess: cmd.guess ?? null, example: cmd.example ?? null, noPrisoner: !!cmd.noPrisoner });
   }
   return { state: s, events: ev };
 }
@@ -108,7 +108,9 @@ function attack(s, cmd, ev, rand) {
   const enemy = { troops: t.troops, generals: [...t.generals], tactic: null };
   const me = { troops, generals, tactic: cmd.tactics === "attack" || cmd.tactics === "defend" ? cmd.tactics : null };
   if (!me.tactic) me.tactic = bestTactic(me, enemy);
-  ev.push({ type: "dispatch", generals, troops, tactic: cmd.tactics === "auto" || !cmd.tactics ? "auto" : me.tactic, target });
+  // 참모 반응용: 우리 힘 / 적 힘 (난수 빼고)
+  const odds = basePower(enemy) > 0 ? basePower(me) / basePower(enemy) : 9;
+  ev.push({ type: "dispatch", generals, troops, tactic: cmd.tactics === "auto" || !cmd.tactics ? "auto" : me.tactic, target, odds });
 
   const r = fight(me, enemy, rand);
   const won = r.winner === "a";
@@ -278,7 +280,7 @@ export function nextMonth(s, ev, rand) {
   for (const g of Object.keys(s.generals)) if (s.generals[g].status === "wounded" && s.generals[g].until <= s.turn) s.generals[g] = { status: "active", until: 0 };
   if (s.over) return;
   // 변보: 포로를 묻는 중이면 이번 달은 쉰다 (한 턴에 질문은 하나)
-  if (s.settings.raid && !s.pending && rand() < BAL.raid.chance) {
+  if (s.settings.raid && !s.pending && rand() < levelOf(s).raidChance) {
     const froms = enemyCastles(s).filter(c => roadsOf(c).some(r => s.territories[r].owner === "me") && s.territories[c].troops > 0);
     if (froms.length) {
       const from = froms[Math.floor(rand() * froms.length)];

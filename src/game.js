@@ -17,4 +17,4 @@ export function step(state, text) {
 }
 
 /** 첫 인사 (새 게임) */
-export const opening = state => [sentences(line("start", { 군주: lordTitle(state) }))];
+export const opening = state => [sentences(line(state.settings.level === "mania" ? "start_mania" : "start_easy", { 군주: lordTitle(state) }))];

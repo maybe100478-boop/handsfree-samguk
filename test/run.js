@@ -1,6 +1,7 @@
 // node test/run.js → 통과/실패 출력. 실패가 있으면 종료 코드 1.
 import { readFileSync } from "node:fs";
-import { checkSpeech } from "../src/advisor.js";
+import { allLines, checkSpeech } from "../src/advisor.js";
+import { fill } from "../src/text.js";
 import { opening, step } from "../src/game.js";
 import { readNumber } from "../src/parse.js";
 import { clone, newGame } from "../src/state.js";
@@ -78,6 +79,22 @@ ok("조사: 관우가 · 하비를 · 팽성으로 · 하비로 · 차주와", [
 ok("숫자를 말로: 5000 오천 · 12400 만 이천 · 830 팔백 · 20000 이만", [korNum(5000), korNum(12400), korNum(830), korNum(20000)].join() === "오천,만 이천,팔백,이만");
 ok("말을 숫자로: 3천 · 삼천 · 천 명 · 만 이천 · 2000", [readNumber("3천"), readNumber("삼천"), readNumber("천 명"), readNumber("만 이천"), readNumber("2000")].join() === "3000,3000,1000,12000,2000");
 ok("첫 인사도 검사 통과", opening(newGame(1)).every(c => !checkSpeech(c).length));
+
+/* ---------- 대사 전부 · 두 모드 ---------- */
+console.log("대사 · 모드");
+{
+  // 긴 값을 넣어도 모든 버전이 검사를 통과해야 한다
+  const V = { 군주: "대장", 성: "팽성", 적성: "하비", 적장: "여포", 장수: "관우와 장비", 장수들: "관우, 장비, 유비", 수: "만 이천", 이름들: "유비, 관우, 장비", 내용: "무력 구십 이상 등용", 예시: "장수 능력치 어때", 추측: "병사", 옆: "팽성", 능력: "무력", 평: "괴물급이에요" };
+  const bad = allLines().flatMap(l => checkSpeech([fill(l.text, V)]).map(b => `${l.key}: ${b}`));
+  ok("모든 대사의 모든 버전: 3문장 · 숫자 없음 · 60자 이하", !bad.length, bad.join(" / "));
+  const easy = newGame(3, { level: "easy" }), mania = newGame(3, { level: "mania" });
+  ok("매니아는 적이 더 세고, 입문은 더 약하다", mania.territories["하비"].troops > easy.territories["하비"].troops && easy.territories["하비"].troops < 6000);
+  const firstWords = s => opening(s).flat().join(" ");
+  ok("첫 인사가 모드마다 다르다 (입문은 할 말을 알려 준다)", firstWords(easy).includes("옆 땅 쳐") && !firstWords(mania).includes("옆 땅 쳐"));
+  let e = step(newGame(4, { level: "easy", raid: false }), "병사 뽑아");
+  let m = step(newGame(4, { level: "mania", raid: false }), "병사 뽑아");
+  ok("입문은 결과 끝에 다음 할 말 힌트, 매니아는 없음", e.speech.flat().some(x => x.includes("쳐' 어때요") || x.includes("병사 뽑아")) && !m.speech.flat().some(x => x.includes("어때요?")));
+}
 
 /* ---------- 100턴 자동 진행 ---------- */
 console.log("자동 진행");

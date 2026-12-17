@@ -73,3 +73,6 @@ h1, h2, p { margin: 0; }
 .mic-row .mic { flex: 1; }
 .mic-end { flex: none; width: 88px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; cursor: pointer; }
 .mic-end[hidden] { display: none; }
+.big.level { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 84px; }
+.big.level small { font-size: 14px; font-weight: 400; opacity: 0.8; }
+.center { text-align: center; padding: 10px; }

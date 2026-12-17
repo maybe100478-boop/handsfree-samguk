@@ -25,5 +25,10 @@
   "develop": { "grain": 2000, "gold": 100 },
   "marchGrain": 1000,
   "raid": { "chance": 0.15, "forceRatio": 0.6 },
-  "lowGrain": 2000
+  "lowGrain": 2000,
+  "_levels": "처음에 고르는 두 모드. easy = 유비·조조 들어본 정도, mania = 삼국지 매니아. 적 병력 배율 · 변보 확률 · 힌트",
+  "levels": {
+    "easy": { "enemyTroops": 0.8, "raidChance": 0.1, "hints": true },
+    "mania": { "enemyTroops": 1.2, "raidChance": 0.2, "hints": false }
+  }
 }

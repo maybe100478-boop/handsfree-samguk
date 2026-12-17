@@ -5,7 +5,14 @@ import { STAT_NAME } from "./parse.js";
 import { GEN, frontier, lordTitle, myCastles } from "./state.js";
 import { countWord, fill, joinNames, korNum, sentences } from "./text.js";
 
-export const line = (key, vars = {}) => fill(LINES[key] ?? "", vars);
+/** 같은 상황에도 대사를 돌아가며 (목록이면 하나 고름). narrate 가 판마다 시작점을 정한다 */
+let salt = 0;
+export function line(key, vars = {}) {
+  const v = LINES[key] ?? "";
+  return fill(Array.isArray(v) ? v[salt++ % v.length] : v, vars);
+}
+/** 모든 대사의 모든 버전 (검사용) */
+export const allLines = () => Object.entries(LINES).filter(([k]) => !k.startsWith("_")).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map(text => ({ key: k, text })));
 
 /** 참모의 말 검사 (테스트·개발용): 문제가 있으면 이유 목록 */
 export function checkSpeech(speech) {
@@ -25,15 +32,23 @@ const TACTIC = { auto: "tactic_auto", attack: "tactic_attack", defend: "tactic_d
 /** 사건 목록 → 말 덩어리들 (각 덩어리 0~3문장) */
 export function narrate(events, state) {
   const V = { 군주: lordTitle(state) };
+  salt = state.turn * 3 + (state.seed % 7);
   const chunks = [];
   let cur = [];
-  const flush = () => { if (cur.length) chunks.push(cur.slice(0, 3)); cur = []; };
+  // 덩어리 마무리: 문장 단위로 다시 세고, 넘치면 첫 문장(결과)과 끝 두 문장(사건·질문)만
+  const flush = () => {
+    const ss = cur.flatMap(sentences);
+    if (ss.length) chunks.push(ss.length > 3 ? [ss[0], ...ss.slice(-2)] : ss);
+    cur = [];
+  };
   const find = type => events.find(e => e.type === type);
 
   // 1) 출진 확인 (따로 한 덩어리)
   const dispatch = find("dispatch");
   if (dispatch) {
-    cur.push(...sentences(line("dispatch", { ...V, 장수들: joinNames(dispatch.generals), 수: korNum(dispatch.troops), 전법: line(TACTIC[dispatch.tactic] ?? "tactic_auto"), 성: dispatch.target })));
+    // 이길 만하면 거들먹, 반반이면 의심, 질 것 같으면 투덜
+    const key = dispatch.odds >= 1.5 ? "dispatch_strong" : dispatch.odds < 0.9 ? "dispatch_weak" : "dispatch_even";
+    cur.push(...sentences(line(key, { ...V, 장수들: joinNames(dispatch.generals), 수: korNum(dispatch.troops), 성: dispatch.target })));
     flush();
   }
 
@@ -53,7 +68,9 @@ export function narrate(events, state) {
 
   if (win || lose) {
     const sideNote = died.length ? line("died", { 장수: joinNames(died.slice(0, 2)) }) : wounded.length ? line("wounded", { 장수: joinNames(wounded.slice(0, 2)) }) : null;
-    const question = captured?.ask ? line("captured_ask", { 수: countWord(captured.names.length) }) : null;
+    // 매니아 모드: 여포를 잡으면 한마디
+    const lubu = captured?.ask && state.settings.level === "mania" && captured.names.includes("여포");
+    const question = captured?.ask ? (lubu ? line("captured_ask_lubu") : line("captured_ask", { 수: countWord(captured.names.length) })) : null;
     const prisonerNote = captured && !captured.ask && done ? prisonerSummary(done.outcomes, true)[0] : null;
     if (win) cur.push(!sideNote && !question && !prisonerNote ? line("win_retreat", { 성: win.target }) : line("win", { 성: win.target }));
     else cur.push(line("lose", { 성: lose.target }));
@@ -94,7 +111,7 @@ export function narrate(events, state) {
       case "game_over": cur.push(...sentences(line("game_over"))); break;
       case "info": cur.push(...info(e, state)); break;
       case "repeat": for (const s of state.lastSpeech ?? []) cur.push(s); break;
-      case "unknown": cur.push(...sentences(e.guess ? line("unknown_guess", { 추측: e.guess, 예시: e.example }) : line("unknown", { 예시: example(state) }))); break;
+      case "unknown": cur.push(...sentences(e.noPrisoner ? line("no_prisoners") : e.guess ? line("unknown_guess", { 추측: e.guess, 예시: e.example }) : line("unknown", { 예시: example(state) }))); break;
       case "chat": cur.push(...sentences(line(e.kind === "hello" ? "chat_hello" : e.kind === "thanks" ? "chat_thanks" : "chat_yes"))); break;
     }
   }
@@ -102,11 +119,31 @@ export function narrate(events, state) {
   if (!win && !lose && (died.length || wounded.length) && cur.length < 3) cur.push(died.length ? line("died", { 장수: joinNames(died.slice(0, 2)) }).replace(/^다만 /, "") : line("wounded", { 장수: joinNames(wounded.slice(0, 2)) }));
   flush();
 
+  // 입문 모드: 다음에 할 말을 한 줄 (자리가 있고, 묻는 중이 아닐 때)
+  const acted = events.some(e => ["battle_win", "battle_lose", "drafted", "developed", "defend_ok", "prisoners_done"].includes(e.type));
+  if (levelHints(state) && acted && !state.over && chunks.length) {
+    const last = chunks[chunks.length - 1];
+    const hint = hintFor(state);
+    const hs = hint ? sentences(hint) : [];
+    if (hs.length && last.length + hs.length <= 3 && !last[last.length - 1].endsWith("?")) last.push(...hs);
+  }
+
   // 4) 다음 달: 변보(참모가 먼저 말하는 유일한 경우) 또는 군량 걱정
   const raid = find("raid_incoming");
   if (raid) { cur.push(...sentences(line("raid", { 적성: raid.from, 성: raid.target }))); flush(); }
   else if (find("low_grain") && !chunks.length) { cur.push(...sentences(line("low_grain"))); flush(); }
   return chunks;
+}
+
+const levelHints = s => s.settings.level !== "mania";
+function hintFor(s) {
+  if (s.pending?.type === "prisoners") return line("hint_prisoner");
+  if (s.pending) return null;
+  if (s.resources.troops < 4000) return line("hint_draft");
+  const f = frontier(s);
+  if (!f.length) return null;
+  const weak = [...f].sort((a, b) => s.territories[a].troops - s.territories[b].troops)[0];
+  return line("hint_attack", { 성: weak });
 }
 
 /** 포로 결과를 짧게: 항복 → 거절 → 벰 → 놓아줌, 많으면 「나머지도 그리」 */

@@ -169,7 +169,7 @@ export function parse(input, state) {
   // 포로 처리 (포로를 물어본 때만. 없는 포로는 처리하지 않는다)
   if (actionOf(text) && !has(text, /막아|막자/) && !castles.length) {
     if (pending?.type === "prisoners" || state?.prisoners?.length) return { type: "prisoner", ...prisonerRules(text) };
-    if (!/등용|받아|데려/.test(text) || !has(text, ATTACK)) return { type: "unknown" };
+    if (!/등용|받아|데려/.test(text) || !has(text, ATTACK)) return { type: "unknown", noPrisoner: true };
   }
 
   // 수비

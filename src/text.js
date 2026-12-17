@@ -14,6 +14,8 @@ export function josa(word, kind) {
   const f = finalOf(word);
   if (kind === "으로" || kind === "로") return word + (f > 0 && f !== 8 ? "으로" : "로");
   if (kind === "이야" || kind === "야") return word + (f > 0 ? "이야" : "야");
+  if (kind === "이에요" || kind === "예요") return word + (f > 0 ? "이에요" : "예요");
+  if (kind === "이요" || kind === "요") return word + (f > 0 ? "이요" : "요");
   const pair = PAIRS[kind];
   if (!pair) return word + kind;
   return word + (f > 0 ? pair[0] : pair[1]);

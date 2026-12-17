@@ -12,11 +12,17 @@ export const SAVE_VERSION = 1;
 export const statOf = name => (GEN[name] && typeof GEN[name] === "object" ? GEN[name] : null);
 
 /** 새 게임. seed 는 난수 시작값 (같은 seed 면 같은 판) */
+/** 고른 모드의 숫자 (없으면 입문) */
+export const levelOf = s => BAL.levels[s?.settings?.level] ?? BAL.levels.easy;
+
 export function newGame(seed = 1, settings = {}) {
   const S = BAL.start;
+  const lv = BAL.levels[settings.level] ?? BAL.levels.easy;
   const territories = {};
   for (const [name, c] of Object.entries(MAP.castles)) {
-    territories[name] = { owner: c.owner, troops: c.troops, generals: [...c.generals] };
+    // 모드에 따라 적 병력을 늘리거나 줄인다 (백 단위)
+    const troops = c.owner === "enemy" ? Math.round((c.troops * lv.enemyTroops) / 100) * 100 : c.troops;
+    territories[name] = { owner: c.owner, troops, generals: [...c.generals] };
   }
   const generals = {};
   for (const name of S.generals) generals[name] = { status: "active", until: 0 };
@@ -35,7 +41,7 @@ export function newGame(seed = 1, settings = {}) {
     delegated: false,
     over: null,
     seed: seed >>> 0 || 1,
-    settings: { voice: true, raid: true, speed: 1.1, lordName: "", ...settings },
+    settings: { voice: true, raid: true, speed: 1.1, lordName: "", level: "easy", ...settings },
     lastSpeech: []
   };
 }

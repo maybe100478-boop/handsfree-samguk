@@ -1,6 +1,7 @@
 // 화면 4개 (# 주소로 바꾼다): #start 시작 · #game 게임 · #board 상황판 · #settings 설정
 // 게임은 game.step 하나로 돌아간다. 이 파일은 껍데기일 뿐이다.
 import { opening, step } from "./game.js";
+import { line } from "./advisor.js";
 import { BAL, GEN, MAP, activeGenerals, load, newGame, save, summary } from "./state.js";
 import { STAT_NAME } from "./parse.js";
 import { canListen, canSpeak, isListening, isSpeaking, koreanVoices, listenOnce, speak, stopListening, stopSpeaking } from "./speech.js";
@@ -93,7 +94,7 @@ async function conversation() {
     if (!r.text) { await new Promise(res => setTimeout(res, 300)); continue; } // 조용하면 소리 없이 다시 듣는다
     if (STOP_WORDS.test(r.text.replace(/[.,!?]/g, "").trim())) {
       stopConversation();
-      if (voiceOn()) void speak(["알았어, 듣기 끌게."], { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" });
+      if (voiceOn()) void speak([line("stop_listen")], { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" });
       break;
     }
     await say(r.text);
@@ -136,10 +137,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopSpeaking(); if (conv) stopConversation(); persist(); }
 });
 
-function startNew() {
+/** 새로 시작: 먼저 「삼국지 좀 알아요?」 를 고른다 (입문 / 매니아) */
+function startNew(level) {
+  if (!level) { go("#level"); return; }
   const name = S?.settings?.lordName ?? "";
   const keep = S?.settings ?? {};
-  S = newGame(Date.now() >>> 0, { ...keep, lordName: name });
+  S = newGame(Date.now() >>> 0, { ...keep, lordName: name, level });
   log = [];
   for (const chunk of opening(S)) log.push({ who: "참모", text: chunk.join(" ") });
   S.lastSpeech = opening(S)[0];
@@ -166,6 +169,19 @@ function say(text) {
 }
 
 /* ---------- 화면 ---------- */
+
+function levelScreen() {
+  const pick = (level, title, sub) => h("button", { class: "big level", onclick: () => startNew(level) }, title, h("small", {}, sub));
+  return h("main", { class: "start" },
+    h("div", { class: "title" },
+      h("p", { class: "kicker" }, "시작하기 전에"),
+      h("h1", {}, "삼국지 좀 알아요?"),
+      h("p", { class: "muted" }, "참모가 얼마나 챙겨 줄지, 적이 얼마나 셀지가 달라져요.")),
+    h("div", { class: "big-buttons" },
+      pick("easy", "유비·조조 들어본 정도", "참모가 다음 할 말을 알려 줘요 · 적이 조금 약해요"),
+      pick("mania", "삼국지 매니아", "힌트 없음 · 적이 세고 자주 쳐들어와요"),
+      h("a", { href: S ? "#game" : "#start", class: "muted center" }, "← 돌아가기")));
+}
 
 function startScreen() {
   return h("main", { class: "start" },
@@ -264,8 +280,8 @@ function settingsScreen() {
 
 function render() {
   const hash = location.hash || (S ? "#game" : "#start");
-  if (!S && hash !== "#start" && hash !== "#settings") { app.replaceChildren(startScreen()); return; }
-  const screens = { "#start": startScreen, "#game": gameScreen, "#board": boardScreen, "#settings": settingsScreen };
+  if (!S && hash !== "#start" && hash !== "#settings" && hash !== "#level") { app.replaceChildren(startScreen()); return; }
+  const screens = { "#start": startScreen, "#level": levelScreen, "#game": gameScreen, "#board": boardScreen, "#settings": settingsScreen };
   app.replaceChildren((screens[hash] ?? gameScreen)());
   if (hash === "#game") app.querySelector(".say input")?.focus({ preventScroll: true });
 }
