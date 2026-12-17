@@ -1,0 +1,29 @@
+{
+  "_설명": "숫자는 전부 여기서만 고친다. 기획서 4-9 초안 기본값.",
+  "start": { "year": 196, "month": 1, "troops": 5000, "grain": 10000, "gold": 300, "generals": ["유비", "관우", "장비"], "home": "소패" },
+  "troopsPerTong": 100,
+  "maxGeneralsPerMarch": 3,
+  "combat": {
+    "base": 0.5, "tongDiv": 100, "wuBase": 0.7, "wuDiv": 200,
+    "randMin": 0.92, "randMax": 1.08,
+    "firstStrike": 0.07,
+    "winLossBase": 0.08, "winLossScale": 0.22, "loseLoss": 0.55,
+    "bangDiv": 250,
+    "deathWin": 0.03, "deathLose": 0.15, "smartJi": 85,
+    "woundWin": 0.08, "woundLose": 0.2, "woundMonths": 1,
+    "noGeneral": { "wu": 40, "tong": 40, "ji": 40, "sok": 40, "bang": 40 },
+    "tactics": {
+      "attack": { "power": 1.1, "loss": 1.15 },
+      "defend": { "power": 0.95, "loss": 0.8 }
+    },
+    "autoDefendAt": 1.3
+  },
+  "capture": { "chance": 0.7, "max": 3 },
+  "recruitGeneral": { "base": 0.9, "pivot": 80, "per": 0.03, "min": 0.3 },
+  "income": { "homeGrain": 3000, "homeGold": 150, "perCastleGrain": 1500, "perCastleGold": 50 },
+  "draft": { "gold": 100, "grain": 500, "troops": 1000, "maxPerMonth": 2000 },
+  "develop": { "grain": 2000, "gold": 100 },
+  "marchGrain": 1000,
+  "raid": { "chance": 0.15, "forceRatio": 0.6 },
+  "lowGrain": 2000
+}

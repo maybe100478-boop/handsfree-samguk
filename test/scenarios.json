@@ -1,0 +1,22 @@
+[
+  { "name": "1 옆 땅 쳐 → 팽성 자동, 장수를 묻는다", "inputs": ["옆 땅 쳐"], "expect": { "events": ["ask_generals"], "pending": "ask_generals", "pendingTarget": "팽성" } },
+  { "name": "2 팽성 쳐 → 장수를 묻는다", "inputs": ["팽성 쳐"], "expect": { "events": ["ask_generals"], "pendingTarget": "팽성" } },
+  { "name": "3 유비 관우 장비로 해 → 전투", "inputs": ["팽성 쳐", "유비 관우 장비로 해"], "expect": { "events": ["dispatch"], "anyOf": ["battle_win", "battle_lose"], "dispatchGenerals": ["유비", "관우", "장비"] } },
+  { "name": "4 알아서 해 → 상위 셋, 다음부터 안 묻는다", "inputs": ["팽성 쳐", "알아서 해"], "expect": { "events": ["dispatch"], "delegated": true } },
+  { "name": "5 병력 꽉 채워", "inputs": ["팽성 쳐", "셋 다 병력 꽉 채워"], "expect": { "cmdTroops": "all", "events": ["dispatch"] } },
+  { "name": "6 무력 90 이상은 등용 → 조건에 맞는 포로만", "setup": { "prisoners": ["여포", "진궁", "장료"], "pending": { "type": "prisoners" } }, "inputs": ["무력 90 이상은 등용해"], "expect": { "events": ["prisoners_done"], "notGeneral": ["진궁"], "prisonersEmpty": true } },
+  { "name": "7 앞으로 포로는 무력 90 이상만 → 칙명 저장", "inputs": ["앞으로 포로는 무력 90 이상만 등용해"], "expect": { "events": ["edict_set"], "edicts": 2 } },
+  { "name": "8 내 상황 알려줘 → 상태 변화 없음", "inputs": ["내 상황 알려줘"], "expect": { "events": ["info"], "unchanged": true } },
+  { "name": "9 잠깐 → 아무 일 없음", "inputs": ["잠깐"], "expect": { "noEvents": true, "unchanged": true, "silent": true } },
+  { "name": "10 블라블라 → 못 알아들음 + 예시", "inputs": ["블라블라"], "expect": { "events": ["unknown"], "speechIncludes": "처럼 짧게" } },
+  { "name": "11 죽여 (포로 없음) → 못 알아들음", "inputs": ["죽여"], "expect": { "events": ["unknown"], "unchanged": true } },
+  { "name": "12 여남 점령 → 천하통일", "setup": { "own": ["팽성", "하비"], "troops": 40000, "enemyTroops": { "여남": 100 } }, "inputs": ["여남 쳐", "셋 다"], "expect": { "events": ["game_win"], "over": "win", "speechIncludes": "천하통일" } },
+  { "name": "13 팽성에서 3연패 → 병력이 바닥나도 깨지지 않는다", "setup": { "troops": 300, "enemyTroops": { "팽성": 90000 }, "raid": false }, "inputs": ["팽성 쳐", "셋 다", "팽성 쳐", "셋 다", "팽성 쳐", "셋 다"], "expect": { "noCrash": true } },
+  { "name": "14 한 명은 죽이고 나머지는 등용", "setup": { "prisoners": ["차주", "손건", "미축"], "pending": { "type": "prisoners" } }, "inputs": ["한 명은 죽이고 나머지는 등용해"], "expect": { "outcome": { "미축": "executed" } } },
+  { "name": "15 칙명이 있으면 포로를 묻지 않는다", "setup": { "edicts": [{ "when": { "stat": "any" }, "then": "석방" }], "enemyTroops": { "팽성": 100 } }, "inputs": ["팽성 쳐", "셋 다"], "expect": { "notPending": "prisoners", "events": ["battle_win"] } },
+  { "name": "16 변보 → 막아", "setup": { "own": ["팽성"], "pending": { "type": "raid", "from": "하비", "target": "팽성" }, "troops": 20000 }, "inputs": ["막아"], "expect": { "anyOf": ["defend_ok", "territory_lost"], "notPending": "raid" } },
+  { "name": "17 소패를 잃으면 패배", "setup": { "troops": 0, "pending": { "type": "raid", "from": "팽성", "target": "소패" } }, "inputs": ["막아"], "expect": { "events": ["game_lose"], "over": "lose" } },
+  { "name": "18 모병 → 금·군량을 쓰고 병력이 늘고 한 달이 지난다", "setup": { "raid": false }, "inputs": ["천 명 뽑아"], "expect": { "events": ["drafted"], "troops": 6000, "month": 2 } },
+  { "name": "19 길이 없는 성은 못 친다", "inputs": ["여남 쳐"], "expect": { "events": ["not_adjacent"] } },
+  { "name": "20 칙명 지워", "setup": { "edicts": [{ "when": { "stat": "any" }, "then": "석방" }] }, "inputs": ["칙명 지워"], "expect": { "events": ["edict_cleared"], "edicts": 0 } }
+]

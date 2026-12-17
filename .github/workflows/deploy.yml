@@ -1,0 +1,41 @@
+# GitHub에 올리면 시험을 돌리고, 통과하면 웹에 배포해요. (만들기 단계 없음: 파일 그대로 올라감)
+# 저장소의 Settings → Pages → Source를 "GitHub Actions"로 바꿔야 작동해요.
+name: 웹에 배포하기
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node test/run.js
+      - run: mkdir site && cp -r index.html app.css manifest.webmanifest icon.svg src data site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

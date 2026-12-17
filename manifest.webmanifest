@@ -1,0 +1,10 @@
+{
+  "name": "참모에게 말하는 군주",
+  "short_name": "음성 삼국지",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#14110d",
+  "theme_color": "#14110d",
+  "lang": "ko",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

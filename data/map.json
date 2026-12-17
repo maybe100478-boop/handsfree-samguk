@@ -1,0 +1,11 @@
+{
+  "_설명": "성 5개. roads 는 양쪽에 다 적는다. 여남을 얻으면 천하통일.",
+  "final": "여남",
+  "castles": {
+    "소패": { "owner": "me", "troops": 0, "generals": [], "roads": ["팽성"] },
+    "팽성": { "owner": "enemy", "troops": 3000, "generals": ["차주", "손건", "미축"], "roads": ["소패", "하비"] },
+    "하비": { "owner": "enemy", "troops": 6000, "generals": ["여포", "진궁", "장료"], "roads": ["팽성", "광릉", "여남"] },
+    "광릉": { "owner": "enemy", "troops": 4000, "generals": ["장패", "진횡", "진등"], "roads": ["하비"] },
+    "여남": { "owner": "enemy", "troops": 10000, "generals": ["원술", "기령", "장훈"], "roads": ["하비"] }
+  }
+}
