@@ -56,3 +56,16 @@ h1, h2, p { margin: 0; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px !important; }
 .row input[type="text"] { width: 50%; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: #0e0c09; }
 .row input[type="checkbox"] { width: 26px; height: 26px; }
+
+/* 마이크 (M1) */
+.mic { cursor: pointer; border-style: solid; border-color: var(--gold); color: var(--text); background: #2a2117; }
+.mic small { color: var(--muted); }
+.mic.on { background: var(--gold); color: #1a1208; border-color: var(--gold); animation: pulse 1.2s ease-in-out infinite; }
+.mic.on small { color: #3a2a10; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(226, 182, 90, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+.mic-note { font-size: 14px; color: #ffb3a6; }
+.row select { min-height: 44px; max-width: 55%; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: #0e0c09; }
+.row select { color: var(--text); }
+.row select option { color: #000; }
+.page > button.big { width: calc(100% - 32px); margin-top: 16px; }

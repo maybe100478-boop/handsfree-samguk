@@ -3,6 +3,7 @@
 import { opening, step } from "./game.js";
 import { BAL, GEN, MAP, activeGenerals, load, newGame, save, summary } from "./state.js";
 import { STAT_NAME } from "./parse.js";
+import { canListen, canSpeak, isListening, isSpeaking, koreanVoices, listenOnce, speak, stopListening, stopSpeaking } from "./speech.js";
 
 const app = document.getElementById("app");
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -28,6 +29,55 @@ const go = hash => { if (location.hash !== hash) location.hash = hash; else rend
 
 /* ---------- 게임 진행 ---------- */
 
+/* ---------- 목소리 ---------- */
+
+const voiceOn = () => !!S && S.settings.voice !== false && canSpeak();
+/** 참모의 말 덩어리들을 문장 하나씩 읽는다 */
+function speakOut(chunks) {
+  if (!voiceOn()) return;
+  const sentences = chunks.flat();
+  if (sentences.length) void speak(sentences, { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" }).then(updateMic);
+  updateMic();
+}
+
+/** 마이크 버튼: 한 번 누르면 듣고, 다시 누르면 취소. 참모가 말하는 중이면 멈추고 듣는다 (끼어들기) */
+let micNote = "";
+async function onMic() {
+  if (isListening()) { stopListening(); updateMic(); return; }
+  micNote = "";
+  const wait = listenOnce();
+  updateMic();
+  const r = await wait;
+  if (r.error) {
+    micNote = r.error === "unsupported" ? "이 브라우저는 음성 인식이 안 돼요. 안드로이드 크롬에서 열어 주세요. 글자로는 계속할 수 있어요."
+      : r.error === "not-allowed" || r.error === "service-not-allowed" ? "마이크가 막혀 있어요. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요."
+        : r.error === "network" ? "인터넷이 끊겨 음성 인식을 못 했어요. 다시 눌러 주세요."
+          : "잘 못 들었어요. 다시 눌러 주세요.";
+    updateMic();
+    return;
+  }
+  if (!r.text) { updateMic(); return; } // 아무 말 없으면 조용히
+  say(r.text);
+}
+
+function updateMic() {
+  const btn = document.querySelector(".mic");
+  if (!btn) return;
+  const [main, sub] = isListening() ? ["👂 듣고 있어요", "말이 끝나면 저절로 보냅니다 · 누르면 취소"]
+    : isSpeaking() ? ["🎙 말하기", "누르면 참모가 멈추고 들어요"]
+      : ["🎙 말하기", canListen() ? "한 번 누르고 말하세요" : "이 브라우저는 듣기가 안 돼요 · 글자로"];
+  btn.classList.toggle("on", isListening());
+  btn.firstChild.textContent = main;
+  btn.querySelector("small").textContent = sub;
+  const note = document.querySelector(".mic-note");
+  if (note) { note.textContent = micNote; note.hidden = !micNote; }
+}
+
+document.addEventListener("visibilitychange", () => {
+  // 백그라운드로 가면 저장하고 조용히 멈춘다 (알림 없음)
+  if (document.hidden) { stopSpeaking(); stopListening(); persist(); }
+});
+
 function startNew() {
   const name = S?.settings?.lordName ?? "";
   const keep = S?.settings ?? {};
@@ -37,6 +87,7 @@ function startNew() {
   S.lastSpeech = opening(S)[0];
   persist();
   go("#game");
+  speakOut(opening(S));
 }
 
 function say(text) {
@@ -49,6 +100,9 @@ function say(text) {
   for (const chunk of r.speech) if (chunk.length) log.push({ who: "참모", text: chunk.join(" ") });
   persist();
   render();
+  // 「잠깐」: 바로 멈추고 아무 말도 하지 않는다
+  if (r.cmd.type === "wait") stopSpeaking();
+  else speakOut(r.speech);
 }
 
 /* ---------- 화면 ---------- */
@@ -84,9 +138,10 @@ function gameScreen() {
     h("footer", { class: "bottom" },
       S.over ? h("button", { class: "big primary", onclick: () => startNew() }, S.over === "win" ? "천하통일! 새로 시작" : "다시 시작") : null,
       chips,
-      h("button", { class: "mic", disabled: true, title: "다음 단계에서 붙입니다" }, "🎙 말하기", h("small", {}, "음성은 다음 단계 · 지금은 글자로")),
+      h("button", { type: "button", class: "mic", onclick: () => void onMic() }, "🎙 말하기", h("small", {}, "")),
+      h("p", { class: "mic-note", role: "status", hidden: true }),
       form));
-  queueMicrotask(() => { list.scrollTop = list.scrollHeight; });
+  queueMicrotask(() => { list.scrollTop = list.scrollHeight; updateMic(); });
   return view;
 }
 
@@ -120,18 +175,28 @@ function settingsScreen() {
   const name = h("input", { type: "text", value: st.lordName ?? "", placeholder: "비우면 「주공」", maxlength: "8" });
   const raid = h("input", { type: "checkbox", checked: st.raid !== false });
   const voice = h("input", { type: "checkbox", checked: st.voice !== false });
+  const speed = h("select", {}, ...[0.9, 1.0, 1.1, 1.2, 1.3].map(v => h("option", { value: String(v), selected: (st.speed ?? 1.1) === v }, v === 1.1 ? "1.1 (기본)" : String(v))));
+  const voices = koreanVoices();
+  const voicePick = h("select", {}, h("option", { value: "" }, voices.length ? "자동 (첫 번째 한국어 목소리)" : "한국어 목소리 없음"),
+    ...voices.map(v => h("option", { value: v.name, selected: st.voiceName === v.name }, v.name)));
+  const test = h("button", { type: "button", class: "big", onclick: () => { apply(); speak(["명 받들겠습니다.", "팽성 함락했습니다."], { rate: Number(speed.value), voiceName: voicePick.value }); } }, "목소리 들어 보기");
   const apply = () => {
     if (!S) return;
-    S.settings = { ...S.settings, lordName: name.value.trim(), raid: raid.checked, voice: voice.checked };
+    S.settings = { ...S.settings, lordName: name.value.trim(), raid: raid.checked, voice: voice.checked, speed: Number(speed.value), voiceName: voicePick.value };
+    if (!voice.checked) stopSpeaking();
     persist();
   };
-  for (const el of [name, raid, voice]) el.addEventListener("change", apply);
+  for (const el of [name, raid, voice, speed, voicePick]) el.addEventListener("change", apply);
   return h("main", { class: "page" },
     h("header", { class: "top" }, h("a", { href: S ? "#game" : "#start" }, "← 돌아가기"), h("span", { class: "sum" }, "설정")),
     h("label", { class: "row" }, h("span", {}, "참모가 부르는 이름"), name),
-    h("p", { class: "muted small" }, "이 폰에만 저장됩니다. 예: 「유진」 → 「유진 님」"),
+    h("p", { class: "muted small" }, "이 폰에만 저장됩니다. 예: 「길동」 → 「길동 님」"),
     h("label", { class: "row" }, h("span", {}, "적의 반격(변보)"), raid),
-    h("label", { class: "row" }, h("span", {}, "참모 목소리 (다음 단계)"), voice),
+    h("label", { class: "row" }, h("span", {}, "참모 목소리"), voice),
+    h("label", { class: "row" }, h("span", {}, "말하는 빠르기"), speed),
+    h("label", { class: "row" }, h("span", {}, "목소리"), voicePick),
+    canSpeak() ? test : h("p", { class: "muted small" }, "이 브라우저는 말하기를 지원하지 않습니다."),
+    h("p", { class: "muted small" }, canListen() ? "마이크: 게임 화면의 큰 버튼을 한 번 누르고 말하세요. 처음 한 번 마이크 허용을 묻습니다." : "마이크: 이 브라우저는 음성 인식이 안 됩니다 (안드로이드 크롬 권장). 글자로는 그대로 할 수 있습니다."),
     h("button", { class: "big danger", onclick: () => { if (confirm("지금 판을 지우고 처음부터 할까요?")) startNew(); } }, "처음부터"));
 }
 
@@ -144,4 +209,6 @@ function render() {
 }
 
 window.addEventListener("hashchange", render);
+// 목소리 목록은 늦게 도착한다 → 설정 화면이면 다시 그린다
+if (canSpeak()) speechSynthesis.addEventListener?.("voiceschanged", () => { if (location.hash === "#settings") render(); });
 render();
