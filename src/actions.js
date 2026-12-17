@@ -28,7 +28,7 @@ export function apply(state, cmd) {
   }
 
   // 변보가 와 있으면: 막는 명령 말고 다른 일을 시켜도 먼저 막는다 (그 명령은 막는 걸로 끝난다)
-  if (s.pending?.type === "raid" && ["attack", "recruit", "develop", "delegate"].includes(cmd.type)) cmd = { type: "defend", generals: [] };
+  if (s.pending?.type === "raid" && ["attack", "recruit", "develop", "delegate", "delegate_once"].includes(cmd.type)) cmd = { type: "defend", generals: [] };
   // 포로를 물어봤는데 다른 일을 시키면: 포로는 놓아준다 (다시 묻지 않는다)
   if (s.pending?.type === "prisoners" && ["attack", "recruit", "develop", "defend"].includes(cmd.type)) {
     s.prisoners = [];
@@ -45,12 +45,20 @@ export function apply(state, cmd) {
     case "edict_clear": s.edicts = []; ev.push({ type: "edict_cleared" }); break;
     case "recruit": recruit(s, cmd.count, ev, rand); break;
     case "develop": develop(s, cmd.focus, ev, rand); break;
-    case "info": ev.push({ type: "info", topic: cmd.topic, target: cmd.target ?? null }); break;
+    case "info": ev.push({ type: "info", topic: cmd.topic, target: cmd.target ?? null, name: cmd.name ?? null, best: cmd.best ?? null }); break;
+    case "chat": ev.push({ type: "chat", kind: cmd.kind }); break;
+    case "delegate_once": {
+      // 「응」: 이번 한 번만 참모가 고른다 (앞으로 계속 맡기는 「알아서 해」와 다르다)
+      const p = s.pending;
+      s.pending = null;
+      attack(s, { type: "attack", target: p?.target ?? null, adjacent: !p?.target, generals: "auto", troops: p?.troops ?? null, tactics: p?.tactics ?? "auto" }, ev, rand);
+      break;
+    }
     case "delegate": delegate(s, ev, rand); break;
     case "repeat": ev.push({ type: "repeat" }); break;
     case "quit": ev.push({ type: "saved" }); break;
     case "wait": case "empty": break;
-    default: ev.push({ type: "unknown" });
+    default: ev.push({ type: "unknown", guess: cmd.guess ?? null, example: cmd.example ?? null });
   }
   return { state: s, events: ev };
 }

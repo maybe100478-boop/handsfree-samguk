@@ -2,7 +2,7 @@
 // 출진 확인과 전투 보고, 다음 달 변보는 따로 끊어 말한다 → narrate 는 「말 덩어리」 목록을 돌려준다.
 import LINES from "../data/lines.json" with { type: "json" };
 import { STAT_NAME } from "./parse.js";
-import { frontier, lordTitle, myCastles } from "./state.js";
+import { GEN, frontier, lordTitle, myCastles } from "./state.js";
 import { countWord, fill, joinNames, korNum, sentences } from "./text.js";
 
 export const line = (key, vars = {}) => fill(LINES[key] ?? "", vars);
@@ -94,7 +94,8 @@ export function narrate(events, state) {
       case "game_over": cur.push(...sentences(line("game_over"))); break;
       case "info": cur.push(...info(e, state)); break;
       case "repeat": for (const s of state.lastSpeech ?? []) cur.push(s); break;
-      case "unknown": cur.push(...sentences(line("unknown", { 예시: example(state) }))); break;
+      case "unknown": cur.push(...sentences(e.guess ? line("unknown_guess", { 추측: e.guess, 예시: e.example }) : line("unknown", { 예시: example(state) }))); break;
+      case "chat": cur.push(...sentences(line(e.kind === "hello" ? "chat_hello" : e.kind === "thanks" ? "chat_thanks" : "chat_yes"))); break;
     }
   }
   // 싸움 중 장수가 다쳤는데 결과 보고에서 못 말했으면 (막기 싸움) 한 줄
@@ -123,6 +124,15 @@ function info(e, s) {
   const r = s.resources;
   switch (e.topic) {
     case "gold": return [line("status_gold", { 수: korNum(r.gold) })];
+    case "troops": return [line("status_troops", { 수: korNum(r.troops) })];
+    case "help": return sentences(line("help"));
+    case "stats": return statsLines(e, s);
+    case "targets": {
+      const f = frontier(s);
+      if (!f.length) return [line("targets_none")];
+      const weak = [...f].sort((a, b) => s.territories[a].troops - s.territories[b].troops)[0];
+      return [line("targets", { 이름들: joinNames(f) }), line("targets_weak", { 성: weak, 수: korNum(s.territories[weak].troops) })];
+    }
     case "grain": return [line("status_grain", { 수: korNum(r.grain) })];
     case "generals": {
       const all = Object.keys(s.generals);
@@ -144,6 +154,37 @@ function info(e, s) {
       line("status_grain", { 수: korNum(r.grain) })
     ];
   }
+}
+
+/* ---------- 능력치 (숫자는 한 문장에 하나) ---------- */
+
+const grade = v => line(v >= 90 ? "grade_top" : v >= 80 ? "grade_good" : v >= 60 ? "grade_ok" : "grade_low");
+const statName = { wu: "무력", tong: "통솔", ji: "지능" };
+
+function statsLines(e, s) {
+  const mine = Object.keys(s.generals);
+  // 한 장수: 무력 · 통솔 · 지능 세 문장
+  if (e.name) {
+    const st = GEN[e.name];
+    if (!st) return [line("unknown", { 예시: "관우 어때" })];
+    const out = [];
+    if (!mine.includes(e.name)) out.push(line("stats_not_ours", { 장수: e.name }));
+    const keys = ["wu", "tong", "ji"].slice(0, 3 - out.length);
+    keys.forEach((k, i) => out.push(line(i === 0 ? "stats_one" : "stats_more", { 장수: e.name, 능력: statName[k], 수: korNum(st[k]), 평: grade(st[k]) })));
+    return out;
+  }
+  if (!mine.length) return [line("no_generals")];
+  const top = k => [...mine].sort((a, b) => GEN[b][k] - GEN[a][k])[0];
+  const key = { wu: "stats_best_war", tong: "stats_best_lead", ji: "stats_best_int" };
+  // 「누가 제일 세?」 처럼 하나만 물으면 그것만
+  if (e.best) return sentences(line(key[e.best], { 장수: top(e.best), 수: korNum(GEN[top(e.best)][e.best]) }));
+  // 전체: 제일 센 장수 · 제일 똑똑한 장수 · (있으면) 힘만 센 장수
+  const out = [...sentences(line("stats_best_war", { 장수: top("wu"), 수: korNum(GEN[top("wu")].wu) }))];
+  const brain = top("ji");
+  if (out.length < 3) out.push(line("stats_best_int", { 장수: brain, 수: korNum(GEN[brain].ji) }));
+  const dumb = mine.find(n => GEN[n].wu >= 85 && GEN[n].ji < 50);
+  if (dumb && out.length < 3) out.push(line("stats_dumb", { 장수: dumb }));
+  return out.slice(0, 3);
 }
 
 const OP = { ">=": "이상", ">": "넘으면", "<=": "이하", "<": "미만" };

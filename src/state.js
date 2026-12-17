@@ -48,8 +48,8 @@ export const frontier = s => enemyCastles(s).filter(c => roadsOf(c).some(r => s.
 export const activeGenerals = s => Object.keys(s.generals).filter(n => s.generals[n].status === "active");
 export const castleNames = () => Object.keys(MAP.castles);
 
-/** 부를 이름 (설정에 이름이 있으면 「○○ 님」, 없으면 「주공」) */
-export const lordTitle = s => (s.settings.lordName ? `${s.settings.lordName} 님` : "주공");
+/** 부를 이름 (반말 친구 말투: 설정의 이름 그대로, 없으면 「대장」) */
+export const lordTitle = s => s.settings.lordName || "대장";
 
 /** 화면 위 한 줄: 건안 원년 1월 · 성 1개 · 병력 5,000 */
 export function summary(s) {

@@ -172,7 +172,7 @@ function boardScreen() {
 
 function settingsScreen() {
   const st = S?.settings ?? { lordName: "", raid: true, voice: true };
-  const name = h("input", { type: "text", value: st.lordName ?? "", placeholder: "비우면 「주공」", maxlength: "8" });
+  const name = h("input", { type: "text", value: st.lordName ?? "", placeholder: "비우면 「대장」", maxlength: "8" });
   const raid = h("input", { type: "checkbox", checked: st.raid !== false });
   const voice = h("input", { type: "checkbox", checked: st.voice !== false });
   const speed = h("select", {}, ...[0.9, 1.0, 1.1, 1.2, 1.3].map(v => h("option", { value: String(v), selected: (st.speed ?? 1.1) === v }, v === 1.1 ? "1.1 (기본)" : String(v))));
@@ -190,7 +190,7 @@ function settingsScreen() {
   return h("main", { class: "page" },
     h("header", { class: "top" }, h("a", { href: S ? "#game" : "#start" }, "← 돌아가기"), h("span", { class: "sum" }, "설정")),
     h("label", { class: "row" }, h("span", {}, "참모가 부르는 이름"), name),
-    h("p", { class: "muted small" }, "이 폰에만 저장됩니다. 예: 「길동」 → 「길동 님」"),
+    h("p", { class: "muted small" }, "이 폰에만 저장됩니다. 참모가 이 이름을 그대로 부릅니다."),
     h("label", { class: "row" }, h("span", {}, "적의 반격(변보)"), raid),
     h("label", { class: "row" }, h("span", {}, "참모 목소리"), voice),
     h("label", { class: "row" }, h("span", {}, "말하는 빠르기"), speed),

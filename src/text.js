@@ -13,6 +13,7 @@ const PAIRS = { 을: ["을", "를"], 를: ["을", "를"], 이: ["이", "가"], �
 export function josa(word, kind) {
   const f = finalOf(word);
   if (kind === "으로" || kind === "로") return word + (f > 0 && f !== 8 ? "으로" : "로");
+  if (kind === "이야" || kind === "야") return word + (f > 0 ? "이야" : "야");
   const pair = PAIRS[kind];
   if (!pair) return word + kind;
   return word + (f > 0 ? pair[0] : pair[1]);
