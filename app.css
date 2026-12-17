@@ -69,3 +69,7 @@ h1, h2, p { margin: 0; }
 .row select { color: var(--text); }
 .row select option { color: #000; }
 .page > button.big { width: calc(100% - 32px); margin-top: 16px; }
+.mic-row { display: flex; gap: 8px; }
+.mic-row .mic { flex: 1; }
+.mic-end { flex: none; width: 88px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; cursor: pointer; }
+.mic-end[hidden] { display: none; }

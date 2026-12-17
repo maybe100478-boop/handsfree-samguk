@@ -29,53 +29,111 @@ const go = hash => { if (location.hash !== hash) location.hash = hash; else rend
 
 /* ---------- 게임 진행 ---------- */
 
-/* ---------- 목소리 ---------- */
+/* ---------- 목소리 · 대화 모드 ---------- */
 
 const voiceOn = () => !!S && S.settings.voice !== false && canSpeak();
-/** 참모의 말 덩어리들을 문장 하나씩 읽는다 */
+/** 참모의 말 덩어리들을 문장 하나씩 읽는다. 다 읽으면 끝나는 약속을 돌려준다 */
 function speakOut(chunks) {
-  if (!voiceOn()) return;
   const sentences = chunks.flat();
-  if (sentences.length) void speak(sentences, { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" }).then(updateMic);
+  if (!voiceOn() || !sentences.length) return Promise.resolve();
+  const done = speak(sentences, { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" }).then(updateMic);
+  updateMic();
+  return done;
+}
+
+/**
+ * 대화 모드: 버튼을 한 번 누르면 켜지고, 참모가 말을 마칠 때마다 알아서 다시 듣는다.
+ * 끄기: 버튼(대화 끝) · 「그만 들어」「마이크 꺼」 · 화면이 꺼지거나 다른 앱으로 갈 때.
+ * 참모가 말하는 동안에는 듣지 않는다 (참모 목소리를 내 말로 잘못 듣지 않게). 끼어들려면 버튼.
+ */
+let conv = false;
+let micNote = "";
+let wakeLock = null;
+const STOP_WORDS = /^(그만 들어|그만 듣기|그만 들어도 돼|마이크 꺼|마이크 끄기|듣지 마|대화 끝|대화 종료|이제 그만)/;
+
+async function keepScreenOn(on) {
+  try {
+    if (on && "wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
+    else { await wakeLock?.release(); wakeLock = null; }
+  } catch { wakeLock = null; } // 안 되면 그냥 넘어간다
+}
+
+function errorNote(e) {
+  return e === "unsupported" ? "이 브라우저는 음성 인식이 안 돼요. 안드로이드 크롬에서 열어 주세요. 글자로는 계속할 수 있어요."
+    : e === "not-allowed" || e === "service-not-allowed" ? "마이크가 막혀 있어요. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요."
+      : e === "network" ? "인터넷이 끊겨 음성 인식을 못 했어요. 다시 눌러 주세요."
+        : "잘 못 들었어요. 다시 눌러 주세요.";
+}
+
+function stopConversation(note = "") {
+  conv = false;
+  micNote = note;
+  stopListening();
+  void keepScreenOn(false);
   updateMic();
 }
 
-/** 마이크 버튼: 한 번 누르면 듣고, 다시 누르면 취소. 참모가 말하는 중이면 멈추고 듣는다 (끼어들기) */
-let micNote = "";
-async function onMic() {
-  if (isListening()) { stopListening(); updateMic(); return; }
-  micNote = "";
-  const wait = listenOnce();
-  updateMic();
-  const r = await wait;
-  if (r.error) {
-    micNote = r.error === "unsupported" ? "이 브라우저는 음성 인식이 안 돼요. 안드로이드 크롬에서 열어 주세요. 글자로는 계속할 수 있어요."
-      : r.error === "not-allowed" || r.error === "service-not-allowed" ? "마이크가 막혀 있어요. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요."
-        : r.error === "network" ? "인터넷이 끊겨 음성 인식을 못 했어요. 다시 눌러 주세요."
-          : "잘 못 들었어요. 다시 눌러 주세요.";
+async function conversation() {
+  let failures = 0, first = true;
+  while (conv) {
+    // 참모가 말하는 중이면 끝날 때까지 기다린다
+    while (conv && isSpeaking()) await new Promise(r => setTimeout(r, 200));
+    if (!conv) break;
+    const wait = listenOnce({ beep: first });
+    first = false;
     updateMic();
+    const r = await wait;
+    if (!conv) break;
+    if (r.error) {
+      if (r.error === "network" && ++failures < 3) { await new Promise(res => setTimeout(res, 1500)); continue; }
+      stopConversation(errorNote(r.error));
+      break;
+    }
+    failures = 0;
+    if (!r.text) { await new Promise(res => setTimeout(res, 300)); continue; } // 조용하면 소리 없이 다시 듣는다
+    if (STOP_WORDS.test(r.text.replace(/[.,!?]/g, "").trim())) {
+      stopConversation();
+      if (voiceOn()) void speak(["알았어, 듣기 끌게."], { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" });
+      break;
+    }
+    await say(r.text);
+    first = true; // 참모가 말한 뒤에는 「띵」으로 다시 듣는다고 알린다
+  }
+  updateMic();
+}
+
+/** 큰 버튼: 꺼져 있으면 대화 시작. 켜져 있을 때 참모가 말하는 중이면 끊고 바로 듣기(끼어들기) */
+function onMic() {
+  if (!canListen()) { micNote = errorNote("unsupported"); updateMic(); return; }
+  if (!conv) {
+    conv = true;
+    micNote = "";
+    void keepScreenOn(true);
+    void conversation();
     return;
   }
-  if (!r.text) { updateMic(); return; } // 아무 말 없으면 조용히
-  say(r.text);
+  if (isSpeaking()) { stopSpeaking(); updateMic(); return; } // 대화 모드 고리가 바로 듣기 시작한다
 }
 
 function updateMic() {
   const btn = document.querySelector(".mic");
   if (!btn) return;
-  const [main, sub] = isListening() ? ["👂 듣고 있어요", "말이 끝나면 저절로 보냅니다 · 누르면 취소"]
-    : isSpeaking() ? ["🎙 말하기", "누르면 참모가 멈추고 들어요"]
-      : ["🎙 말하기", canListen() ? "한 번 누르고 말하세요" : "이 브라우저는 듣기가 안 돼요 · 글자로"];
-  btn.classList.toggle("on", isListening());
+  const [main, sub] = !conv ? ["🎙 대화 시작", canListen() ? "한 번 누르면 계속 들어요 · 「그만 들어」로 끄기" : "이 브라우저는 듣기가 안 돼요 · 글자로"]
+    : isSpeaking() ? ["🗣 참모가 말하는 중", "누르면 끊고 바로 들어요"]
+      : isListening() ? ["👂 듣고 있어", "그냥 말하면 돼요 · 「그만 들어」로 끄기"]
+        : ["⏳ 잠깐만", "곧 다시 들어요"];
+  btn.classList.toggle("on", conv);
   btn.firstChild.textContent = main;
   btn.querySelector("small").textContent = sub;
+  const end = document.querySelector(".mic-end");
+  if (end) end.hidden = !conv;
   const note = document.querySelector(".mic-note");
   if (note) { note.textContent = micNote; note.hidden = !micNote; }
 }
 
 document.addEventListener("visibilitychange", () => {
   // 백그라운드로 가면 저장하고 조용히 멈춘다 (알림 없음)
-  if (document.hidden) { stopSpeaking(); stopListening(); persist(); }
+  if (document.hidden) { stopSpeaking(); if (conv) stopConversation(); persist(); }
 });
 
 function startNew() {
@@ -87,13 +145,15 @@ function startNew() {
   S.lastSpeech = opening(S)[0];
   persist();
   go("#game");
-  speakOut(opening(S));
+  void speakOut(opening(S));
 }
 
+/** 한 마디 처리. 참모가 말을 다 마치면 끝나는 약속을 돌려준다 */
 function say(text) {
-  if (!S) return;
+  if (!S) return Promise.resolve();
   const t = text.trim();
-  if (!t) return;
+  if (!t) return Promise.resolve();
+  if (isListening()) stopListening(); // 글자로 보냈으면 듣던 건 멈춘다 (참모 목소리를 잘못 듣지 않게)
   log.push({ who: "나", text: t });
   const r = step(S, t);
   S = r.state;
@@ -101,8 +161,8 @@ function say(text) {
   persist();
   render();
   // 「잠깐」: 바로 멈추고 아무 말도 하지 않는다
-  if (r.cmd.type === "wait") stopSpeaking();
-  else speakOut(r.speech);
+  if (r.cmd.type === "wait") { stopSpeaking(); return Promise.resolve(); }
+  return speakOut(r.speech);
 }
 
 /* ---------- 화면 ---------- */
@@ -138,7 +198,9 @@ function gameScreen() {
     h("footer", { class: "bottom" },
       S.over ? h("button", { class: "big primary", onclick: () => startNew() }, S.over === "win" ? "천하통일! 새로 시작" : "다시 시작") : null,
       chips,
-      h("button", { type: "button", class: "mic", onclick: () => void onMic() }, "🎙 말하기", h("small", {}, "")),
+      h("div", { class: "mic-row" },
+        h("button", { type: "button", class: "mic", onclick: () => onMic() }, "🎙 대화 시작", h("small", {}, "")),
+        h("button", { type: "button", class: "mic-end", hidden: true, onclick: () => stopConversation() }, "대화 끝")),
       h("p", { class: "mic-note", role: "status", hidden: true }),
       form));
   queueMicrotask(() => { list.scrollTop = list.scrollHeight; updateMic(); });

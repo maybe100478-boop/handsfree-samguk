@@ -65,7 +65,7 @@ let current = null;
  * 한 번 듣기. 결과 글자로 resolve. 아무 말도 없으면 "" (오류 음성 없이 조용히).
  * 실패하면 { error } — "not-allowed"(마이크 막힘), "unsupported" 등
  */
-export function listenOnce() {
+export function listenOnce({ beep: withBeep = true } = {}) {
   const R = Recognition();
   if (!R) return Promise.resolve({ error: "unsupported" });
   stopListening();
@@ -81,7 +81,7 @@ export function listenOnce() {
     rec.onresult = e => { text = Array.from(e.results).map(r => r[0]?.transcript ?? "").join(" ").trim(); };
     rec.onerror = e => { err = e.error; };
     rec.onend = () => { if (current === rec) current = null; resolve(err && err !== "no-speech" && err !== "aborted" ? { error: err } : { text }); };
-    try { beep(); rec.start(); } catch (e) { current = null; resolve({ error: String(e?.name ?? e) }); }
+    try { if (withBeep) beep(); rec.start(); } catch (e) { current = null; resolve({ error: String(e?.name ?? e) }); }
   });
 }
 
