@@ -4,6 +4,7 @@ import { opening, step } from "./game.js";
 import { line } from "./advisor.js";
 import { BAL, GEN, MAP, activeGenerals, load, newGame, save, summary } from "./state.js";
 import { STAT_NAME } from "./parse.js";
+import { filterHeard } from "./hear.js";
 import { canListen, canSpeak, isListening, isSpeaking, koreanVoices, listenOnce, speak, stopListening, stopSpeaking } from "./speech.js";
 
 const app = document.getElementById("app");
@@ -92,6 +93,16 @@ async function conversation() {
     }
     failures = 0;
     if (!r.text) { await new Promise(res => setTimeout(res, 300)); continue; } // 조용하면 소리 없이 다시 듣는다
+    // 옆 사람·라디오 거르기: 호출어가 없거나 게임과 상관없는 긴 말이면 소리 없이 다시 듣는다
+    const heard = filterHeard(r.text, S, { wake: !!S?.settings?.wake });
+    if (heard.ignore) {
+      micNote = heard.ignore === "called" ? "" : `「${r.text.slice(0, 30)}」 — 게임 말이 아니라 넘겼어요`;
+      first = heard.ignore === "called";
+      updateMic();
+      continue;
+    }
+    micNote = "";
+    r.text = heard.text;
     if (STOP_WORDS.test(r.text.replace(/[.,!?]/g, "").trim())) {
       stopConversation();
       if (voiceOn()) void speak([line("stop_listen")], { rate: S.settings.speed ?? 1.1, voiceName: S.settings.voiceName ?? "" });
@@ -253,6 +264,7 @@ function settingsScreen() {
   const name = h("input", { type: "text", value: st.lordName ?? "", placeholder: "비우면 「대장」", maxlength: "8" });
   const raid = h("input", { type: "checkbox", checked: st.raid !== false });
   const voice = h("input", { type: "checkbox", checked: st.voice !== false });
+  const wake = h("input", { type: "checkbox", checked: !!st.wake });
   const speed = h("select", {}, ...[0.9, 1.0, 1.1, 1.2, 1.3].map(v => h("option", { value: String(v), selected: (st.speed ?? 1.1) === v }, v === 1.1 ? "1.1 (기본)" : String(v))));
   const voices = koreanVoices();
   const voicePick = h("select", {}, h("option", { value: "" }, voices.length ? "자동 (첫 번째 한국어 목소리)" : "한국어 목소리 없음"),
@@ -260,17 +272,19 @@ function settingsScreen() {
   const test = h("button", { type: "button", class: "big", onclick: () => { apply(); speak(["명 받들겠습니다.", "팽성 함락했습니다."], { rate: Number(speed.value), voiceName: voicePick.value }); } }, "목소리 들어 보기");
   const apply = () => {
     if (!S) return;
-    S.settings = { ...S.settings, lordName: name.value.trim(), raid: raid.checked, voice: voice.checked, speed: Number(speed.value), voiceName: voicePick.value };
+    S.settings = { ...S.settings, lordName: name.value.trim(), raid: raid.checked, voice: voice.checked, wake: wake.checked, speed: Number(speed.value), voiceName: voicePick.value };
     if (!voice.checked) stopSpeaking();
     persist();
   };
-  for (const el of [name, raid, voice, speed, voicePick]) el.addEventListener("change", apply);
+  for (const el of [name, raid, voice, wake, speed, voicePick]) el.addEventListener("change", apply);
   return h("main", { class: "page" },
     h("header", { class: "top" }, h("a", { href: S ? "#game" : "#start" }, "← 돌아가기"), h("span", { class: "sum" }, "설정")),
     h("label", { class: "row" }, h("span", {}, "참모가 부르는 이름"), name),
     h("p", { class: "muted small" }, "이 폰에만 저장됩니다. 참모가 이 이름을 그대로 부릅니다."),
     h("label", { class: "row" }, h("span", {}, "적의 반격(변보)"), raid),
     h("label", { class: "row" }, h("span", {}, "참모 목소리"), voice),
+    h("label", { class: "row" }, h("span", {}, "「참모야」로 부를 때만 듣기"), wake),
+    h("p", { class: "muted small" }, "라디오·옆 사람 말에 대답하지 않게: 켜면 「참모야, 병사 뽑아」처럼 불러야 알아들어요. 꺼 둬도 게임과 상관없는 긴 말은 넘겨요."),
     h("label", { class: "row" }, h("span", {}, "말하는 빠르기"), speed),
     h("label", { class: "row" }, h("span", {}, "목소리"), voicePick),
     canSpeak() ? test : h("p", { class: "muted small" }, "이 브라우저는 말하기를 지원하지 않습니다."),

@@ -6,6 +6,7 @@ import { opening, step } from "../src/game.js";
 import { readNumber } from "../src/parse.js";
 import { clone, newGame } from "../src/state.js";
 import { josa, korNum } from "../src/text.js";
+import { filterHeard } from "../src/hear.js";
 
 const scenarios = JSON.parse(readFileSync(new URL("./scenarios.json", import.meta.url), "utf8"));
 let pass = 0, fail = 0;
@@ -133,6 +134,20 @@ for (let seed = 1; seed <= 50; seed++) {
 }
 ok("「알아서 해」 + 뽑고 치기만 해도 대부분 통일까지 간다", turns.length >= 35, `${turns.length}/50`);
 console.log(`    (통일까지 평균 ${turns.length ? Math.round(turns.reduce((a, b) => a + b, 0) / turns.length) : "-"}턴)`);
+
+/* ---------- 들은 말 거르기 (라디오·옆 사람) ---------- */
+console.log("들은 말 거르기");
+{
+  const s = newGame(1);
+  ok("짧은 명령은 그대로", filterHeard("병사 뽑아", s).text === "병사 뽑아");
+  ok("라디오 같은 긴 말은 넘김", filterHeard("오늘 서울 날씨는 맑고 오후부터 구름이 많아지겠습니다", s).ignore === "noise");
+  ok("긴 말이어도 명령이면 받음", !filterHeard("지금 바로 하비 쪽으로 병사 데리고 쳐들어가", s).ignore);
+  ok("짧은 엉뚱한 말은 받아서 되묻기", !filterHeard("뭐라고", s).ignore);
+  ok("호출어 모드: 호출어 없으면 넘김", filterHeard("병사 뽑아", s, { wake: true }).ignore === "no-wake");
+  ok("호출어 모드: 떼고 넘김", filterHeard("참모야, 병사 뽑아", s, { wake: true }).text === "병사 뽑아");
+  ok("호출어 모드: 부르기만 하면 다시 듣기", filterHeard("참모님", s, { wake: true }).ignore === "called");
+  ok("호출어 모드: 참모진 같은 낱말은 호출어 아님", filterHeard("참모진 회의", s, { wake: true }).ignore === "no-wake");
+}
 
 console.log(`\n통과 ${pass} · 실패 ${fail}`);
 if (fail) process.exit(1);
